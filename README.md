@@ -2,10 +2,10 @@
 
 An interactive dashboard that simulates how the effect of repeated media use on an outcome develops over time, depending on
 
-- the **effect size** of a single exposure (standardized *d* or raw units),
+- the **effect size** of a single exposure (in SD units),
 - the **frequency** of exposure,
 - the **development** of the effect across repeated exposures (stable, sensitization, habituation, sensitization then habituation), and
-- the **stability** of the outcome (half-life of a single effect, equivalent to an autoregressive coefficient).
+- the **stability** of the outcome (low, medium, or high; equivalent to an autoregressive coefficient).
 
 It accompanies the paper *Statistically significant is not always practically relevant* (in preparation). The model is explained on the dashboard's "About the model" page.
 
