@@ -36,8 +36,15 @@ viewof mode = Inputs.radio(new Map([[`Raw (${preset.ounit})`, "raw"], ["Standard
 ```{ojs}
 //| echo: false
 viewof effIn = mode === "raw"
-  ? Inputs.range([-preset.sd, preset.sd], {value: preset.b, step: niceStep(preset.sd), label: `Effect of one use episode (${preset.ounit})`})
-  : Inputs.range([-1, 1], {value: preset.b / preset.sd, step: 0.005, label: "Effect of one use episode (SD)"})
+  ? Inputs.range([-preset.sd, preset.sd], {value: preset.b, step: niceStep(preset.sd), label: `Average effect of one use episode (${preset.ounit})`})
+  : Inputs.range([-1, 1], {value: preset.b / preset.sd, step: 0.005, label: "Average effect of one use episode (SD)"})
+```
+
+```{ojs}
+//| echo: false
+viewof varIn = mode === "raw"
+  ? Inputs.range([0, 2 * preset.sd], {value: preset.v, step: niceStep(preset.sd), label: `Variation between episodes (SD, ${preset.ounit})`})
+  : Inputs.range([0, 2], {value: preset.v / preset.sd, step: 0.005, label: "Variation between episodes (SD)"})
 ```
 
 ```{ojs}
@@ -111,7 +118,7 @@ viewof extras = Inputs.checkbox(new Map([["Natural fluctuation", "noise"], ["Onc
   const u = v => mode === "raw" ? `${fmtS(v * preset.sd)} ${preset.ounit}` : `${fmtS(v)} SD`;
   const alt = v => mode === "raw" ? `${fmtS(v)} SD` : `${fmtS(v * preset.sd)} ${preset.ounit}`;
   return html`<div class="vb-row">
-    <div class="vb"><div class="lab">Effect of one use episode</div><div class="val">${u(dEff)}</div><div class="sub">${alt(dEff)}, ${sizeLabel(dEff)}</div></div>
+    <div class="vb"><div class="lab">Average effect of one use episode</div><div class="val">${u(dEff)}</div><div class="sub">${alt(dEff)}, ${sizeLabel(dEff)}</div></div>
     <div class="vb"><div class="lab">Largest shift</div><div class="val">${u(m.peak)}</div><div class="sub">${alt(m.peak)}, on day ${fmtN(m.peakT / 24)}</div></div>
     <div class="vb"><div class="lab">Average shift during the period of use</div><div class="val">${u(m.meanExpo)}</div><div class="sub">${alt(m.meanExpo)}, over ${m.nExpo.toLocaleString()} use episodes</div></div>
   </div>`;
@@ -215,23 +222,31 @@ viewof extras = Inputs.checkbox(new Map([["Natural fluctuation", "noise"], ["Onc
   const W = Math.max(280, width / 2 - 10), H = 270;
   const K = Math.min(Math.max(sim.nExpo, 15), 60);
   const types = [["sens", "Sensitization"], ["stable", "Consistence"], ["hab", "Habituation"], ["senshab", "Growth & decline"]];
-  const rows = types.flatMap(([id, lab]) => d3.range(K).map(k => ({id, lab, k: k + 1, y: Math.abs(dEff) * devFactor(id, k)})));
+  const sc = mode === "raw" ? preset.sd : 1;
+  const rows = types.flatMap(([id, lab]) => d3.range(K).map(k => ({id, lab, k: k + 1, y: sc * dEff * devFactor(id, k)})));
   const ends = types.map(([id, lab]) => rows.filter(r => r.id === id).at(-1));
-  const top = Math.max(...rows.map(r => r.y), 0.01);
-  const xd = [0, K * 1.04], yd = [0, top * 1.12];
+  const dots = sim.effs.slice(0, K).map((e, k) => ({k: k + 1, y: sc * e}));
+  const ys = [0, ...rows.map(r => r.y), ...dots.map(d => d.y)];
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi - lo < 1e-9) hi = lo + 0.1;
+  const pad = (hi - lo) * 0.12;
+  const xd = [0, K * 1.04], yd = [lo - pad, hi + pad];
   const sel = r => r.id === devType;
   return figure("Effect Strength Across Repeated Use", Plot.plot({
-    width: W, height: H, marginLeft: 30, marginBottom: 40, marginTop: 14, marginRight: 12,
+    width: W, height: H, marginLeft: 50, marginBottom: 40, marginTop: 14, marginRight: 12,
     style: {fontSize: "14px", fontFamily: FONT},
     x: {domain: xd, label: "Use episode (1st, 2nd, 3rd, ...)", labelAnchor: "center", labelArrow: "none", labelOffset: 34, tickSize: 0, ticks: 5},
-    y: {domain: yd, label: "Effect of each episode", labelAnchor: "center", labelArrow: "none", ticks: []},
+    y: {domain: yd, label: mode === "raw" ? `Effect of each episode (${preset.ounit})` : "Effect of each episode (SD)", labelAnchor: "center", labelArrow: "none", tickSize: 0, ticks: 4},
     marks: [
+      Plot.ruleY([0], {stroke: C.ink, strokeWidth: 1.2, strokeDasharray: "10,6"}),
+      Plot.text(["No effect"], {x: xd[1], y: 0, dy: dEff < 0 ? -9 : 10, textAnchor: "end", fontStyle: "italic"}),
+      varD > 0 ? Plot.dot(dots, {x: "k", y: "y", r: 2.6, fill: C.blue, fillOpacity: 0.75}) : null,
       Plot.line(rows.filter(r => !sel(r)), {x: "k", y: "y", z: "id", stroke: "#bfbfbf", strokeWidth: 1.6, strokeDasharray: "6,4"}),
       Plot.line(rows.filter(sel), {x: "k", y: "y", stroke: C.navy, strokeWidth: 2.6, strokeDasharray: "7,4"}),
-      Plot.text(ends, {x: "k", y: "y", text: "lab", dy: -9, textAnchor: "end", fontStyle: "italic", fill: d => sel(d) ? C.ink : "#a6a6a6"}),
+      Plot.text(ends, {x: "k", y: "y", text: "lab", dy: dEff < 0 ? 10 : -9, textAnchor: "end", fontStyle: "italic", fill: d => sel(d) ? C.ink : "#a6a6a6"}),
       ...arrowAxes(xd, yd)
     ]
-  }), sim.nExpo > 60 ? `First 60 of ${sim.nExpo.toLocaleString()} use episodes shown.` : `All ${sim.nExpo} use episodes of the scenario.`,
+  }), `${sim.nExpo > 60 ? `First 60 of ${sim.nExpo.toLocaleString()} episodes shown.` : `All ${sim.nExpo} use episodes.`}${varD > 0 ? ` Blue dots: single episodes; ${fmt(100 * sim.effs.filter(e => Math.sign(e) !== Math.sign(dEff || 1)).length / Math.max(1, sim.nExpo), 0)}% go the other way.` : ""}`,
   "How strong the effect of each new use episode is, from the first episode to the last");
 }
 ```
@@ -241,19 +256,19 @@ viewof extras = Inputs.checkbox(new Map([["Natural fluctuation", "noise"], ["Onc
 //| output: false
 presets = [
   {id: "custom", label: "Custom", note: "Set your own values. The outcome is measured on a 1 to 7 scale with a baseline of 4 and SD = 1, so raw and standardized values are the same.",
-   outcome: "Outcome", ounit: "points (1-7)", baseline: 4, sd: 1, min: 1, max: 7, b: 0.2,
+   outcome: "Outcome", ounit: "points (1-7)", baseline: 4, sd: 1, min: 1, max: 7, b: 0.2, v: 0.4,
    freq: 1, expoDays: 14, dev: "stable", stab: "med", occ: "imm"},
   {id: "sm", label: "Social media use and well-being", note: "Several social media sessions a day, each with a tiny negative effect on a fast-changing state. Each session matters little and fades within hours. Illustrative values, not estimates.",
-   outcome: "Well-being", ounit: "points", baseline: 70, sd: 15, min: 0, max: 100, b: -0.5,
+   outcome: "Well-being", ounit: "points", baseline: 70, sd: 15, min: 0, max: 100, b: -0.5, v: 1,
    freq: 6, expoDays: 14, dev: "stable", stab: "low", occ: "imm"},
   {id: "ad", label: "Repeated advert and purchase intention", note: "The same advert twice a day. The first views build the effect, later views add little, and intention slowly returns to baseline. Illustrative values, not estimates.",
-   outcome: "Purchase intention", ounit: "points (1-7)", baseline: 3.5, sd: 1.3, min: 1, max: 7, b: 0.08,
+   outcome: "Purchase intention", ounit: "points (1-7)", baseline: 3.5, sd: 1.3, min: 1, max: 7, b: 0.08, v: 0.15,
    freq: 2, expoDays: 30, dev: "senshab", stab: "med", occ: "imm"},
   {id: "news", label: "Framed news and political opinion", note: "One framed article per day for a week. Opinions are stable, so small effects accumulate and fade only over weeks. Illustrative values, not estimates.",
-   outcome: "Issue opinion", ounit: "points (1-7)", baseline: 4, sd: 1.5, min: 1, max: 7, b: 0.12,
+   outcome: "Issue opinion", ounit: "points (1-7)", baseline: 4, sd: 1.5, min: 1, max: 7, b: 0.12, v: 0.25,
    freq: 1, expoDays: 7, dev: "stable", stab: "high", occ: "del"},
   {id: "game", label: "Violent video game and arousal", note: "A daily gaming session produces a large but short-lived rise in arousal that weakens over sessions. Illustrative values, not estimates.",
-   outcome: "Heart rate", ounit: "bpm", baseline: 72, sd: 10, min: 40, max: 180, b: 9,
+   outcome: "Heart rate", ounit: "bpm", baseline: 72, sd: 10, min: 40, max: 180, b: 9, v: 6,
    freq: 1, expoDays: 7, dev: "hab", stab: "low", occ: "imm"}
 ]
 preset = presets.find(p => p.id === presetId)
@@ -263,6 +278,7 @@ preset = presets.find(p => p.id === presetId)
 //| echo: false
 //| output: false
 dEff = mode === "raw" ? effIn / preset.sd : effIn
+varD = mode === "raw" ? varIn / preset.sd : varIn
 ```
 
 ```{ojs}
@@ -377,7 +393,14 @@ sim = {
     expoT.push(t);
   }
   const u = new Float64Array(n);
-  expoT.forEach((t, k) => { u[Math.min(n - 1, Math.round(t / dt))] += dEff * devFactor(devType, k) / gain; });
+  // effect of each episode: average effect (with its development) plus random variation between episodes
+  let vs = 987654;
+  const vr = () => { vs = (vs * 1664525 + 1013904223) % 4294967296; return vs / 4294967296; };
+  const z = expoT.map(() => Math.sqrt(-2 * Math.log(vr() + 1e-12)) * Math.cos(2 * Math.PI * vr()));
+  const zm = z.length ? d3.mean(z) : 0, zs = z.length > 1 ? d3.deviation(z) : 1;
+  // standardize the draws so that the episodes average exactly to the set effect
+  const effs = expoT.map((t, k) => dEff * devFactor(devType, k) + varD * (z.length > 1 ? (z[k] - zm) / zs : 0));
+  expoT.forEach((t, k) => { u[Math.min(n - 1, Math.round(t / dt))] += effs[k] / gain; });
   const t = new Float64Array(n), D = new Float64Array(n), noise = new Float64Array(n);
   let L = 0, d = 0;
   // illustrative noise: AR(1) with the same stability as the outcome, stationary SD = 1
@@ -404,7 +427,7 @@ sim = {
     const i = Math.round((day * 24 + 20) / dt);
     if (i < n) measures.push({t: t[i], D: D[i], noise: noise[i]});
   }
-  return {t, D, noise, expoT, nExpo: expoT.length, measures,
+  return {t, D, noise, expoT, effs, nExpo: expoT.length, measures,
     metrics: {peak, peakT, meanExpo: nE ? sumE / nE : 0, nExpo: expoT.length}};
 }
 
@@ -516,7 +539,9 @@ Each exposure *k* adds its effect β~k~ to the deviation. Between exposures the 
 
 **Frequency.** Exposures are spread evenly across waking hours (8:00 to 22:00) for the chosen exposure period (one week to six months). After that, exposure stops, so the decay that follows becomes visible.
 
-**Repetition.** The effect of exposure *k* (counting from 0) is β~k~ = β · *g*(*k*):
+**Variation between episodes.** Episodes differ: the effect of episode *k* is β~k~ = β · *g*(*k*) + ε~k~, with ε~k~ drawn from a normal distribution with mean 0 and the chosen SD. Some episodes therefore help and others harm, but on average the effect is β · *g*(*k*). The draws are fixed (same random seed), so the plot does not change unless the inputs change.
+
+**Repetition.** The average effect of exposure *k* (counting from 0) is β · *g*(*k*):
 
 | Repetition | *g*(*k*) | Example |
 |---|---|---|
