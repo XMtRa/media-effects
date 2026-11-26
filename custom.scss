@@ -21,11 +21,13 @@ $navbar-bg: #3b3b3b;
 .about { max-width:820px; }
 .about table { font-size:14px; }
 .fig-sub { font-size:14px; font-style:italic; text-align:center; color:#333; margin:-2px 0 6px; }
-.sidebar button, .sidebar form button { background:#3b3b3b !important; color:#ffffff !important; border:none; border-radius:3px; padding:7px 14px; font-weight:700; width:100%; margin-top:10px; cursor:pointer; }
-.sidebar button:hover { background:#000000; }
+.sidebar form button:not(.code-copy-button) { background:#3b3b3b !important; color:#ffffff !important; border:none; border-radius:3px; padding:7px 14px; font-weight:700; width:100%; margin-top:10px; cursor:pointer; }
+.sidebar form button:not(.code-copy-button):hover { background:#000000; }
 details.adv { margin-top:16px; border:1px solid #3b3b3b; }
 details.adv > summary { background:#3b3b3b; color:#fff; font-weight:700; font-size:13px; padding:4px 8px; cursor:pointer; }
 details.adv > form, details.adv > div { padding:4px 8px 8px; }
 .adv-h { font-size:13px; font-weight:700; border-bottom:1px solid #3b3b3b; margin:12px 0 4px; }
 .zero-scale { display:flex; justify-content:space-between; font-size:12px; color:#555; margin:-4px 0 6px; padding-left:0; position:relative; }
 .zero-scale span:nth-child(2) { font-weight:700; color:#000; }
+/* hidden source code scaffolds (Quarto >= 1.7) should take no space */
+.code-copy-outer-scaffold:has(.cell-code.hidden), .cell-code.hidden { display:none !important; }
