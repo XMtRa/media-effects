@@ -1,0 +1,497 @@
+---
+title: "How media effects unfold"
+subtitle: "Effect size, frequency, development, and outcome stability"
+format:
+  dashboard:
+    orientation: columns
+    theme: [cosmo, custom.scss]
+    embed-resources: true
+    nav-buttons: []
+---
+
+# Simulator
+
+## Inputs {.sidebar width="330px"}
+
+```{ojs}
+//| echo: false
+viewof presetId = Inputs.select(new Map(presets.map(p => [p.label, p.id])), {label: "Scenario"})
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-note">${preset.note}</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof mode = Inputs.radio(new Map([["Standardized (SD units)", "std"], ["Unstandardized (raw units)", "raw"]]), {value: "std", label: "Units"})
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-h">Media effect</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof effect = {
+  const p = ps;
+  let input;
+  if (mode === "std") {
+    input = Inputs.range([-1, 1], {value: Math.max(-1, Math.min(1, uiMemo.d)), step: 0.005,
+      label: "Effect per exposure (SD units, d)"});
+  } else {
+    const v = uiMemo.last === "raw" ? uiMemo.b : uiMemo.d * sd / dose;
+    const max = Math.max(sd / dose, Math.abs(v) * 1.5);
+    input = Inputs.range([-max, max], {value: v, step: niceStep(max),
+      label: `Effect per ${unitName.replace(/s$/, "")} (in ${outcomeUnit})`});
+  }
+  uiMemo.last = mode;
+  return input;
+}
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+dEff = {
+  const d = mode === "std" ? effect : effect * dose / sd;
+  uiMemo.d = d; if (mode === "raw") uiMemo.b = effect;
+  return d;
+}
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-note">= ${fmt(dEff, 3)} SD per exposure, i.e. ${fmtS(dEff * sd)} ${outcomeUnit} per exposure (${fmtN(dose)} ${dose === 1 ? unitName.replace(/s$/, "") : unitName}). Benchmarks often call |d| ≈ 0.2 small, 0.5 medium, 0.8 large.</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof freq = Inputs.range([0.05, 30], {value: preset.freq, step: 0.01, transform: Math.log, label: "Exposures per day"})
+```
+
+```{ojs}
+//| echo: false
+viewof expoDays = Inputs.range([1, 365], {value: preset.expoDays, step: 1, label: "Exposure period (days)"})
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-note">${freq < 1 ? `One exposure every ${fmtN(1 / freq)} days` : `${fmtN(freq)} exposure${freq === 1 ? "" : "s"} per day`}, spread over waking hours (8:00 to 22:00), for ${expoDays} days. After that, exposure stops.</div>`
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-h">Development across repeated exposures</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof devType = Inputs.select(new Map([
+  ["Stable (consistent)", "stable"],
+  ["Sensitization", "sens"],
+  ["Habituation", "hab"],
+  ["Sensitization, then habituation", "senshab"]
+]), {value: preset.dev, label: "Development"})
+```
+
+```{ojs}
+//| echo: false
+viewof pace = Inputs.range([1, 200], {value: preset.pace, step: 1, transform: Math.log, label: "Pace (exposures until half the change)", disabled: devType === "stable"})
+```
+
+```{ojs}
+//| echo: false
+viewof peakMult = Inputs.range([1, 5], {value: preset.peak, step: 0.05, label: "Sensitization: peak multiplier", disabled: !(devType === "sens" || devType === "senshab")})
+```
+
+```{ojs}
+//| echo: false
+viewof floorFrac = Inputs.range([0, 1], {value: preset.floor, step: 0.01, label: "Habituation: remaining share", disabled: !(devType === "hab" || devType === "senshab")})
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-h">Outcome stability</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof halfLife = Inputs.range([0.25, 8760], {value: preset.halfLife, step: 0.05, transform: Math.log, label: "Half-life of a single effect (hours)"})
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-note"><b>${stabilityLabel(halfLife)}</b>: half of an effect is gone after ${fmtDur(halfLife)}. Autoregressive carryover: φ = ${fmt(Math.pow(0.5, 1 / halfLife), 3)} per hour, ${fmt(Math.pow(0.5, 24 / halfLife), 3)} per day, ${fmt(Math.pow(0.5, 168 / halfLife), 3)} per week.</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof delay = Inputs.range([0, 168], {value: preset.delay, step: 0.25, label: "Delayed occurrence: build-up half-time (hours, 0 = immediate)"})
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-h">Display</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof horizon = Inputs.range([1, 365], {value: preset.horizon, step: 1, label: "Time shown (days)"})
+```
+
+```{ojs}
+//| echo: false
+viewof sesoi = {
+  const p = ps;
+  let input;
+  if (mode === "std") input = Inputs.range([0, 2], {value: uiMemo.sesD, step: 0.01, label: "Smallest effect of interest (SD)"});
+  else input = Inputs.range([0, 2 * sd], {value: uiMemo.lastS === "raw" ? uiMemo.sesRaw : uiMemo.sesD * sd, step: niceStep(sd), label: `Smallest effect of interest (${outcomeUnit})`});
+  uiMemo.lastS = mode;
+  return input;
+}
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+sesD = {
+  const v = mode === "std" ? sesoi : sesoi / sd;
+  uiMemo.sesD = v; if (mode === "raw") uiMemo.sesRaw = sesoi;
+  return v;
+}
+```
+
+```{ojs}
+//| echo: false
+viewof extras = Inputs.checkbox(new Map([["Natural fluctuation (noise, SD = 1)", "noise"], ["Once-daily measurement", "measure"]]), {label: "Show", value: []})
+```
+
+```{ojs}
+//| echo: false
+viewof measHour = Inputs.range([0, 23], {value: 20, step: 1, label: "Daily measurement at (hour)", disabled: !extras.includes("measure")})
+```
+
+```{ojs}
+//| echo: false
+html`<div class="sb-h">Unstandardized units</div><div class="sb-note">Used in the raw view and for converting effects.</div>`
+```
+
+```{ojs}
+//| echo: false
+viewof outcomeName = Inputs.text({value: preset.outcome, label: "Outcome"})
+viewof outcomeUnit = Inputs.text({value: preset.ounit, label: "Outcome unit"})
+viewof scaleMin = Inputs.number({value: preset.min, label: "Scale minimum"})
+viewof scaleMax = Inputs.number({value: preset.max, label: "Scale maximum"})
+viewof baseline = Inputs.number({value: preset.baseline, label: "Baseline"})
+viewof sd = Inputs.number([0.0001, Infinity], {value: preset.sd, label: "SD of outcome"})
+viewof unitName = Inputs.text({value: preset.unit, label: "Exposure unit"})
+viewof dose = Inputs.number([0.0001, Infinity], {value: preset.dose, label: "Units per exposure"})
+```
+
+## Main
+
+### Summary {height="18%"}
+
+```{ojs}
+//| echo: false
+{
+  const raw = mode === "raw";
+  const u = v => raw ? `${fmtS(v * sd)} ${outcomeUnit}` : `${fmtS(v)} SD`;
+  const sub = v => raw ? `${fmtS(v)} SD` : `${fmtS(v * sd)} ${outcomeUnit}`;
+  const m = sim.metrics;
+  const beyond = m.shareBeyond > 0;
+  return html`<div class="vb-row">
+    <div class="vb"><div class="lab">First exposure effect</div><div class="val">${u(dEff)}</div><div class="sub">${sub(dEff)}</div></div>
+    <div class="vb"><div class="lab">Average shift while exposed</div><div class="val">${u(m.meanExpo)}</div><div class="sub">${sub(m.meanExpo)} over ${m.nExpo.toLocaleString()} exposures</div></div>
+    <div class="vb"><div class="lab">Largest shift</div><div class="val">${u(m.peak)}</div><div class="sub">at day ${fmtN(m.peakT / 24)}</div></div>
+    <div class="vb ${beyond ? "warn" : "ok"}"><div class="lab">Time beyond smallest effect of interest</div><div class="val">${fmt(100 * m.shareBeyond, 0)}%</div><div class="sub">${m.recovery}</div></div>
+  </div>`;
+}
+```
+
+### Trajectory {height="52%"}
+
+```{ojs}
+//| echo: false
+//| title: "Outcome over time"
+{
+  const raw = mode === "raw";
+  const W = Math.max(320, width), H = 420;
+  const tr = v => raw ? baseline + v * sd : v;
+  const clip = v => raw ? Math.min(scaleMax, Math.max(scaleMin, v)) : v;
+  const pts = [];
+  const step = Math.max(1, Math.floor(sim.t.length / 3000));
+  for (let i = 0; i < sim.t.length; i += step) pts.push({day: sim.t[i] / 24, y: clip(tr(sim.D[i])), n: clip(tr(sim.D[i] + sim.noise[i]))});
+  const s = tr(sesD) - tr(0);
+  const marks = [
+    Plot.rectY([0], {x1: 0, x2: horizon, y1: tr(0) - s, y2: tr(0) + s, fill: "#1f5f7a", fillOpacity: 0.08}),
+    Plot.ruleY([tr(0)], {stroke: "#16222a", strokeDasharray: "4,3", strokeOpacity: 0.6}),
+    Plot.ruleY([tr(0) - s, tr(0) + s], {stroke: "#1f5f7a", strokeOpacity: s > 0 ? 0.35 : 0}),
+    Plot.ruleX([expoDays], {stroke: "#c2501f", strokeOpacity: expoDays < horizon ? 0.5 : 0, strokeDasharray: "2,3"})
+  ];
+  if (extras.includes("noise")) marks.push(Plot.line(pts, {x: "day", y: "n", stroke: "#8a99a3", strokeWidth: 0.8, strokeOpacity: 0.7}));
+  marks.push(Plot.line(pts, {x: "day", y: "y", stroke: "#1f5f7a", strokeWidth: 2.2}));
+  if (sim.expoT.length <= 1500) marks.push(Plot.tickX(sim.expoT.map(t => t / 24), {x: d => d, y1: () => null, stroke: "#c2501f", strokeOpacity: 0.7, strokeWidth: 1.5, insetTop: H - 74}));
+  if (extras.includes("measure")) {
+    const ms = sim.measures.map(o => ({day: o.t / 24, y: clip(tr(o.D + (extras.includes("noise") ? o.noise : 0)))}));
+    marks.push(Plot.dot(ms, {x: "day", y: "y", r: 3.5, fill: "#16222a"}));
+  }
+  marks.push(Plot.tip(pts, Plot.pointerX({x: "day", y: "y", title: d => `Day ${fmtN(d.day)}\n${raw ? `${outcomeName}: ${fmt(d.y, 2)} ${outcomeUnit}` : `Shift: ${fmt(d.y, 3)} SD`}`})));
+  return Plot.plot({
+    width: W, height: H, marginLeft: 64, marginBottom: 44, style: {fontSize: "13px"},
+    x: {label: "Time (days) →", domain: [0, horizon]},
+    y: {label: raw ? `↑ ${outcomeName} (${outcomeUnit})` : "↑ Shift from baseline (SD)", grid: true, nice: true, domain: yDomain(pts, s, tr(0), raw)},
+    marks,
+    caption: html`<span style="font-size:13px">Line: expected outcome. Dashed: baseline. Shaded band: ± smallest effect of interest. Orange ticks: exposures${sim.expoT.length > 1500 ? " (hidden, too many to draw)" : ""}.${expoDays < horizon ? " Dotted vertical line: exposure stops." : ""}${raw ? " Values are clipped to the scale range." : ""}</span>`
+  });
+}
+```
+
+### Mechanism {height="30%"}
+
+```{ojs}
+//| echo: false
+//| title: "A. One exposure: how a single effect rises and decays"
+{
+  const raw = mode === "raw";
+  const W = Math.max(280, width / 2 - 10);
+  const win = Math.max(2, Math.min(24 * 365, 5 * halfLife + 6 * delay));
+  const n = 400, dt = win / n;
+  const r = impulse(dt, n + 1);
+  const pts = Array.from(r, (v, i) => ({t: i * dt, y: raw ? v * dEff * sd : v * dEff}));
+  const useDays = win > 72;
+  return Plot.plot({
+    width: W, height: 210, marginLeft: 64, marginBottom: 40, style: {fontSize: "13px"},
+    x: {label: useDays ? "Days after exposure →" : "Hours after exposure →"},
+    y: {label: raw ? `↑ Shift (${outcomeUnit})` : "↑ Shift (SD)", grid: true, nice: true, domain: d3.extent([0, ...pts.map(d => d.y)])},
+    marks: [Plot.ruleY([0]), Plot.areaY(pts, {x: d => useDays ? d.t / 24 : d.t, y: "y", fill: "#1f5f7a", fillOpacity: 0.15}), Plot.line(pts, {x: d => useDays ? d.t / 24 : d.t, y: "y", stroke: "#1f5f7a", strokeWidth: 2})]
+  });
+}
+```
+
+```{ojs}
+//| echo: false
+//| title: "B. Development: effect of each exposure across repetitions"
+{
+  const raw = mode === "raw";
+  const W = Math.max(280, width / 2 - 10);
+  const K = Math.max(2, Math.min(sim.nExpo, Math.max(20, pace * 6), 500));
+  const pts = d3.range(K).map(k => ({k: k + 1, y: (raw ? sd : 1) * dEff * devFactor(k)}));
+  return Plot.plot({
+    width: W, height: 210, marginLeft: 64, marginBottom: 40, style: {fontSize: "13px"},
+    x: {label: "Exposure number →"},
+    y: {label: raw ? `↑ Effect (${outcomeUnit})` : "↑ Effect (SD)", grid: true, nice: true, domain: d3.extent([0, ...pts.map(d => d.y)])},
+    marks: [Plot.ruleY([0]), Plot.line(pts, {x: "k", y: "y", stroke: "#c2501f", strokeWidth: 2}), K <= 40 ? Plot.dot(pts, {x: "k", y: "y", fill: "#c2501f", r: 2.5}) : null]
+  });
+}
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+presets = [
+  {id: "sm", label: "Social media use and well-being", note: "Daily social media sessions with a tiny negative effect on a fast-changing state outcome. Each session matters little and fades within hours, so the outcome never drifts far from baseline. Illustrative values, not estimates.",
+   outcome: "Well-being", ounit: "points", min: 0, max: 100, baseline: 70, sd: 15, unit: "minutes", dose: 25, b: -0.02,
+   freq: 6, expoDays: 10, horizon: 14, dev: "stable", pace: 10, peak: 2, floor: 0.3, halfLife: 4, delay: 0, sesoi: 5},
+  {id: "ad", label: "Repeated advert and purchase intention", note: "The same advert shown twice a day. The first views build the effect (wear-in), later views add little (wear-out), and intention slowly returns to baseline. Illustrative values, not estimates.",
+   outcome: "Purchase intention", ounit: "points", min: 1, max: 7, baseline: 3.5, sd: 1.3, unit: "ad views", dose: 1, b: 0.08,
+   freq: 2, expoDays: 21, horizon: 35, dev: "senshab", pace: 5, peak: 2.5, floor: 0.1, halfLife: 48, delay: 0, sesoi: 0.5},
+  {id: "news", label: "Framed news and political opinion", note: "One framed news article per day for a week. Opinions are stable, so small effects accumulate (drip effects) and fade only over weeks. Illustrative values, not estimates.",
+   outcome: "Issue opinion", ounit: "points", min: 1, max: 7, baseline: 4, sd: 1.5, unit: "articles", dose: 1, b: 0.12,
+   freq: 1, expoDays: 7, horizon: 60, dev: "stable", pace: 10, peak: 2, floor: 0.3, halfLife: 240, delay: 12, sesoi: 0.5},
+  {id: "game", label: "Violent video game and arousal", note: "A daily gaming session produces a large but short-lived rise in arousal that weakens over sessions (habituation) without disappearing. Illustrative values, not estimates.",
+   outcome: "Heart rate", ounit: "bpm", min: 40, max: 180, baseline: 72, sd: 10, unit: "minutes", dose: 45, b: 0.2,
+   freq: 1, expoDays: 5, horizon: 7, dev: "hab", pace: 2, peak: 2, floor: 0.4, halfLife: 0.5, delay: 0, sesoi: 5}
+]
+preset = presets.find(p => p.id === presetId)
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+uiMemo = { return {pid: null}; }
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+ps = {
+  const p = preset;
+  if (uiMemo.pid !== p.id) {
+    uiMemo.pid = p.id; uiMemo.d = p.b * p.dose / p.sd; uiMemo.b = p.b;
+    uiMemo.sesD = p.sesoi / p.sd; uiMemo.sesRaw = p.sesoi; uiMemo.last = null; uiMemo.lastS = null;
+  }
+  return p;
+}
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+devFactor = k => {
+  const h = Math.pow(2, -k / pace);
+  if (devType === "stable") return 1;
+  if (devType === "sens") return 1 + (peakMult - 1) * (1 - h);
+  if (devType === "hab") return floorFrac + (1 - floorFrac) * h;
+  // sensitization, then habituation: inverted U that peaks near exposure `pace`, then declines to the floor
+  const x = k / pace;
+  return k <= pace ? 1 + (peakMult - 1) * x * Math.exp(1 - x) : floorFrac + (peakMult - floorFrac) * Math.pow(2, -(k - pace) / pace);
+}
+
+// Response of the outcome to one exposure (peak normalized to 1)
+impulse = (dt, n) => {
+  const phi = Math.pow(0.5, dt / halfLife);
+  const psi = delay > 0 ? Math.pow(0.5, dt / delay) : 0;
+  const out = new Float64Array(n);
+  let L = 0, D = 0;
+  for (let i = 0; i < n; i++) {
+    const u = i === 0 ? 1 : 0;
+    if (delay > 0) { D = phi * D + (1 - psi) * L; L = psi * L + u; }
+    else D = phi * D + u;
+    out[i] = D;
+  }
+  // normalize by the true peak (computed on a long, fine grid)
+  return out.map(v => v / peakGain(dt));
+}
+
+peakGain = dt => {
+  if (delay <= 0) return 1;
+  const phi = Math.pow(0.5, dt / halfLife), psi = Math.pow(0.5, dt / delay);
+  let L = 0, D = 0, best = 0;
+  for (let i = 0; i < 2e6; i++) {
+    D = phi * D + (1 - psi) * L; L = psi * L + (i === 0 ? 1 : 0);
+    if (D > best) best = D; else if (i > 2 && D < best * 0.999) break;
+  }
+  return best;
+}
+
+sim = {
+  const Hh = horizon * 24;
+  const dt = Math.max(1 / 12, Hh / 15000);
+  const n = Math.floor(Hh / dt) + 1;
+  const phi = Math.pow(0.5, dt / halfLife);
+  const psi = delay > 0 ? Math.pow(0.5, dt / delay) : 0;
+  const gain = peakGain(dt);
+  // exposure schedule: evenly spaced over waking hours (8:00 to 22:00)
+  const expoT = [];
+  const endH = Math.min(expoDays, horizon) * 24;
+  for (let i = 0; i < 2e5; i++) {
+    const w = (i + 0.5) * 14 / freq;
+    const t = Math.floor(w / 14) * 24 + 8 + (w % 14);
+    if (t >= endH) break;
+    expoT.push(t);
+  }
+  const u = new Float64Array(n);
+  expoT.forEach((t, k) => { u[Math.min(n - 1, Math.round(t / dt))] += dEff * devFactor(k) / gain; });
+  const t = new Float64Array(n), D = new Float64Array(n), noise = new Float64Array(n);
+  let L = 0, d = 0;
+  // illustrative noise: AR(1) with the same stability as the outcome, stationary SD = 1
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const phiN = Math.pow(0.5, dt / Math.max(halfLife, 1));
+  let e = gauss();
+  for (let i = 0; i < n; i++) {
+    if (delay > 0) { d = phi * d + (1 - psi) * L; L = psi * L + u[i]; }
+    else d = phi * d + u[i];
+    t[i] = i * dt; D[i] = d;
+    if (i > 0) e = phiN * e + Math.sqrt(1 - phiN * phiN) * gauss();
+    noise[i] = e;
+  }
+  // metrics
+  let peak = 0, peakT = 0, beyond = 0, sumE = 0, nE = 0, lastBeyond = -1;
+  for (let i = 0; i < n; i++) {
+    const a = Math.abs(D[i]);
+    if (a > Math.abs(peak)) { peak = D[i]; peakT = t[i]; }
+    if (sesD > 0 && a >= sesD) { beyond++; lastBeyond = i; }
+    if (expoT.length && t[i] >= expoT[0] && t[i] <= endH) { sumE += D[i]; nE++; }
+  }
+  let recovery;
+  if (beyond === 0) recovery = "never reaches it";
+  else if (lastBeyond === n - 1) recovery = "still beyond it at the end";
+  else {
+    const lastExp = expoT.length ? expoT[expoT.length - 1] : 0;
+    const back = t[lastBeyond + 1] - lastExp;
+    recovery = back > 0 ? `back inside ${fmtDur(back)} after the last exposure` : "back inside before exposure ends";
+  }
+  const measures = [];
+  for (let day = 0; day < horizon; day++) {
+    const i = Math.round((day * 24 + measHour) / dt);
+    if (i < n) measures.push({t: t[i], D: D[i], noise: noise[i]});
+  }
+  return {t, D, noise, expoT, nExpo: expoT.length, measures,
+    metrics: {peak, peakT, shareBeyond: beyond / n, meanExpo: nE ? sumE / nE : 0, nExpo: expoT.length, recovery}};
+}
+
+fmt = (v, k) => (Math.abs(v) < 1e-12 ? 0 : v).toLocaleString("en-US", {minimumFractionDigits: k, maximumFractionDigits: k})
+fmtS = v => { const a = Math.abs(v); return fmt(v, a === 0 ? 0 : a < 0.1 ? 3 : a < 10 ? 2 : 1); }
+yDomain = (pts, s, b, raw) => {
+  const ys = pts.flatMap(d => extras.includes("noise") ? [d.y, d.n] : [d.y]);
+  let lo = Math.min(b - s, ...ys), hi = Math.max(b + s, ...ys);
+  if (hi - lo < 1e-9) { lo -= 0.1; hi += 0.1; }
+  const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
+  if (raw) { lo = Math.max(lo, scaleMin); hi = Math.min(hi, scaleMax); }
+  return [lo, hi];
+}
+niceStep = max => Math.pow(10, Math.floor(Math.log10(max / 200)))
+fmtN = v => v.toLocaleString("en-US", {maximumFractionDigits: v < 10 ? 2 : 1})
+fmtDur = h => h < 1 ? `${Math.round(h * 60)} minutes` : h < 48 ? `${fmtN(h)} hours` : h < 24 * 60 ? `${fmtN(h / 24)} days` : h < 24 * 730 ? `${fmtN(h / (24 * 30.44))} months` : `${fmtN(h / 8760)} years`
+stabilityLabel = h => h < 6 ? "Low stability" : h < 24 * 7 ? "Medium stability" : "High stability"
+```
+
+# About the model
+
+::: {.about}
+
+## What the simulator shows
+
+The dashboard shows how the average within-person effect of media use on an outcome unfolds over time. It combines four ingredients: how strong a single exposure is (**effect size**), how often exposure happens (**frequency**), how the effect of each exposure changes as exposures repeat (**development**), and how quickly the outcome returns to its baseline (**stability**). The trajectory is deterministic: it is the expected outcome for an average person, not data from a study.
+
+## The model
+
+Time runs in small steps of length Δ (five minutes or longer for long horizons). The outcome *y* at time *t* is the person's baseline μ plus a deviation *D*:
+
+$$y_t = \mu + D_t, \qquad D_t = \varphi\, D_{t-\Delta} + \sum_{k \text{ at } t} \beta_k$$
+
+Each exposure *k* adds its effect β~k~ to the deviation. Between exposures the deviation decays by the autoregressive carryover φ per step.
+
+**Effect size.** β is the shift caused by the first exposure, expressed in standard deviations of the outcome (*d*) or in raw points. In the unstandardized view, β = *b* × dose, where *b* is the effect per unit of exposure (for example, points of well-being per minute of social media use) and the dose is the number of units per exposure (for example, 25 minutes per session). Standardized and raw values are linked by β~raw~ = *d* × SD.
+
+**Frequency.** Exposures are spread evenly across waking hours (8:00 to 22:00). Less than one exposure per day spaces them across days. Exposure stops after the exposure period, so the decay that follows becomes visible.
+
+**Development.** The effect of exposure *k* (counting from 0) is β~k~ = β · *g*(*k*). With pace *N*, peak multiplier *M*, and remaining share *F*:
+
+| Development | *g*(*k*) | Example |
+|---|---|---|
+| Stable (consistent) | 1 | Each episode of a varied channel affects mood similarly |
+| Sensitization | 1 + (*M* − 1)(1 − 2^−*k*/*N*^) | Effects grow with repetition, up to *M* times the first |
+| Habituation | *F* + (1 − *F*) · 2^−*k*/*N*^ | Reactivity drops to a share *F* of the first effect |
+| Sensitization, then habituation | Rises to about *M* at exposure *N*, then halves toward *F* every *N* exposures | Wear-in and wear-out of an advert; binge-watching |
+
+**Stability.** Stability is parameterized by the half-life of a single effect, *t*~½~: the time after which half of an exposure's effect has decayed. It maps directly to the autoregressive coefficient over any interval Δ:
+
+$$\varphi_\Delta = 0.5^{\Delta / t_{1/2}}$$
+
+A half-life of 4 hours (a fleeting state such as mood) gives φ = 0.016 per day. A half-life of 10 days (an opinion) gives φ = 0.93 per day. This makes the stability of an outcome comparable to the autoregressive paths of longitudinal models, as long as the measurement interval is known. The labels are rough guides: low below 6 hours, medium up to a week, high beyond a week.
+
+**Delayed occurrence (optional).** With a build-up half-time above zero, an exposure first enters a latent state *L* that feeds the outcome gradually: *L*~t~ = ψ*L*~t−Δ~ + input, *D*~t~ = φ*D*~t−Δ~ + (1 − ψ)*L*~t−Δ~, with ψ = 0.5^Δ/build-up^. The input is rescaled so that a single exposure still peaks at β. Panel A shows the resulting shape.
+
+## Reading the results
+
+- **Average shift while exposed** is roughly what a study comparing exposed and unexposed periods would estimate.
+- **Smallest effect of interest** is a threshold for practical relevance (for example, the smallest change people notice). The shaded band marks it around the baseline, and the summary reports how much of the time the outcome lies beyond it.
+- **Natural fluctuation** adds illustrative noise with SD = 1 (the outcome's SD) and the same stability, to show how small effects look against everyday variation.
+- **Once-daily measurement** samples the trajectory at a fixed hour, as a diary study would. With low stability, what a study finds depends strongly on when it measures.
+
+## Simplifications
+
+Effects add up linearly. Every exposure is an instant pulse, regardless of its length. Habituation does not recover during breaks. In the raw view, values are clipped to the scale range for display, but the model itself has no ceiling. Effects are identical for everyone; real effects vary between people. All scenarios use illustrative values, not estimates from the literature.
+
+## Citation and source
+
+Source code: a single Quarto file (`index.qmd`) using Observable JS. Render with `quarto render` to obtain a static page for GitHub Pages.
+
+:::
